@@ -65,6 +65,8 @@ export const mortgageModel = signal({
 // public source). The name predates housingFeeBankgiro, which the Personkonto parser reads.
 export const DEFAULT_BANK_REFERENCES = { isk: '', externalSavings: '', personkontoLink: '', housingFeeBankgiro: '' };
 export const sparkontoReferences = signal({ ...DEFAULT_BANK_REFERENCES });
+// Custom display names for the Net Worth chart's savings pots ({ potKey: label }); see networth.js.
+export const potLabels = signal({});
 // User-editable categorization rules ([{ pattern, category }], ordered) and role categories
 // ({ housing, housingFee, mortgageCost }) — seeded from categorization-engine.js's defaults
 // (classic-script globals) until loadAllData() replaces them with the saved settings.

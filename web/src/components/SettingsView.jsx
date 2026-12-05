@@ -3,6 +3,7 @@ import { openFolderPicker, openFileAccessPicker } from '../auth.js';
 import { CategoriesSettings } from './CategoriesSettings.jsx';
 import { BudgetSettings } from './BudgetSettings.jsx';
 import { ProjectionSettings } from './ProjectionSettings.jsx';
+import { AccountsSettings } from './AccountsSettings.jsx';
 import { BankReferencesSettings } from './BankReferencesSettings.jsx';
 
 function DriveSettings() {
@@ -24,6 +25,7 @@ function DriveSettings() {
 const TABS = [
   { key: 'categories', label: 'Categories & rules', Content: CategoriesSettings },
   { key: 'budgets', label: 'Budgets', Content: BudgetSettings },
+  { key: 'accounts', label: 'Accounts', Content: AccountsSettings },
   { key: 'projections', label: 'Projections', Content: ProjectionSettings },
   { key: 'references', label: 'Bank references', Content: BankReferencesSettings },
   { key: 'drive', label: 'Drive', Content: DriveSettings },

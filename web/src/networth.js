@@ -3,7 +3,7 @@
 // of pure compute functions + shallow-copy mutation helpers for this card's own domain signals
 // (mortgageModel, incomeModel, iskYtdPct, netWorthRangeFilter).
 
-import { dataset, accountBalances, mortgageModel, incomeModel, iskYtdPct, netWorthRangeFilter, MUNICIPAL_TAX_RATE, STATE_TAX_RATE, STATE_TAX_MONTHLY_THRESHOLD } from './state.js';
+import { dataset, accountBalances, potLabels, mortgageModel, incomeModel, iskYtdPct, netWorthRangeFilter, MUNICIPAL_TAX_RATE, STATE_TAX_RATE, STATE_TAX_MONTHLY_THRESHOLD } from './state.js';
 import { markUnsaved } from './persistence.js';
 import { sortedMonthList } from './lib/dataset.js';
 import { MONTH_ABBR, monthSortKey, todayMonthLabel, addMonthsToLabel, nextMonthLabel } from './lib/months.js';
@@ -100,20 +100,50 @@ export function effectiveAmortizationRateForMonth(label, sortedSchedule) {
   return rate;
 }
 
-// Running balance for a Sparkonto-tracked "pot" (ISK / external savings / fixed-term deposit) —
-// its whole history is the Sparkonto transactions tagged with this _flowBucket.
-export function computeFlowBucketBalances(bucketKey) {
-  const txns = dataset.value
-    .filter(t => t._flowBucket === bucketKey)
-    .slice()
-    .sort((a, b) => a.txn_date.localeCompare(b.txn_date));
-  let running = 0;
-  const byMonth = {};
-  txns.forEach(t => {
-    running += -(t._rawSign || 1) * t.amount;
-    byMonth[t.month] = running;
+// Savings "pots" held outside Sparkonto. Their history is the Sparkonto transactions tagged with
+// the pot's _flowBucket (see parseSparkontoRows), optionally corrected by balances the user enters
+// (stored in account_balances.json under the pot's key, alongside the Sparkonto balance). Labels
+// are user-renamable (potLabels in app_settings.json); these are only the defaults.
+export const SAVINGS_POTS = [
+  { key: 'isk', label: 'ISK' },
+  { key: 'external-savings', label: 'External savings' },
+  { key: 'fixed-term-deposit', label: 'Fixed-term deposit' }
+];
+
+export function potLabel(key) {
+  return potLabels.value[key] || SAVINGS_POTS.find(p => p.key === key)?.label || key;
+}
+
+// User-entered balances for a pot, oldest first: [{ month, balance }].
+export function potEntries(key) {
+  return Object.keys(accountBalances.value)
+    .filter(m => typeof accountBalances.value[m]?.[key] === 'number')
+    .sort((a, b) => monthSortKey(a) - monthSortKey(b))
+    .map(month => ({ month, balance: accountBalances.value[month][key] }));
+}
+
+// A pot's balance for each of `months` (chronological, covering every month with a tagged transfer
+// or an entered balance — netWorthMonths() does). Transfers move it month by month; an entered
+// balance replaces it for that month (taken as month-end, so it already includes that month's
+// transfers), and later transfers carry on from there. Before the first entry it's transfers only.
+export function potBalanceSeries(key, months) {
+  const flowByMonth = {};
+  dataset.value.forEach(t => {
+    if (t._flowBucket === key) flowByMonth[t.month] = (flowByMonth[t.month] || 0) - (t._rawSign || 1) * t.amount;
   });
-  return byMonth;
+  let hasEntries = false;
+  let running = 0;
+  const data = months.map(m => {
+    const entered = accountBalances.value[m]?.[key];
+    if (typeof entered === 'number') {
+      hasEntries = true;
+      running = entered;
+    } else {
+      running += flowByMonth[m] || 0;
+    }
+    return running;
+  });
+  return { data, hasEntries, hasData: hasEntries || Object.keys(flowByMonth).length > 0 };
 }
 
 // --- Signal mutation setters — every one a shallow-copy replace, per the signal reference-
@@ -153,6 +183,31 @@ export function setBenefitTierField(idx, field, value) {
   const next = { ...incomeModel.value };
   next.benefitTiers = next.benefitTiers.map((t, i) => (i === idx ? { ...t, [field]: value } : t));
   incomeModel.value = next;
+  markUnsaved();
+}
+
+export function setPotLabel(key, rawLabel) {
+  const label = rawLabel.trim();
+  const next = { ...potLabels.value };
+  if (label) next[key] = label;
+  else delete next[key];
+  potLabels.value = next;
+  markUnsaved();
+}
+
+// Adds or replaces the entered balance for `month`.
+export function setPotBalance(key, month, balance) {
+  accountBalances.value = { ...accountBalances.value, [month]: { ...(accountBalances.value[month] || {}), [key]: balance } };
+  markUnsaved();
+}
+
+// Drops a month that ends up empty, so it doesn't linger as an extra month on the chart.
+export function deletePotBalance(key, month) {
+  const { [key]: _removed, ...rest } = accountBalances.value[month] || {};
+  const next = { ...accountBalances.value };
+  if (Object.keys(rest).length) next[month] = rest;
+  else delete next[month];
+  accountBalances.value = next;
   markUnsaved();
 }
 
