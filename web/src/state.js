@@ -89,6 +89,9 @@ export const accountBalances = signal({}); // { month ("Mon-YY"): { [NET_WORTH_A
 export const selectedFormat = signal('eurobonus');
 export const pendingImport = signal(null); // { results, unmatched, format }
 export const drillState = signal({ level: 'top', category: null }); // 'top' | 'sub' | 'merchant'
+// The merchant whose transactions are listed under the Spend chart's drill-down ({ merchant, sub }:
+// sub is the subcategory table it was opened from, null at the merchant level), or null.
+export const merchantFocus = signal(null);
 export const rangeFilter = signal({ from: null, to: null });
 // Default visible period when data loads: charts look back DEFAULT_HISTORY_MONTHS, and the Net
 // Worth chart also projects DEFAULT_PROJECTION_MONTHS ahead. Applied by initOverviewState() on

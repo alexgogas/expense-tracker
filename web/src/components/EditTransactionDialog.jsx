@@ -8,6 +8,7 @@ import { Modal } from './Overlay.jsx';
 export function EditTransactionDialog({ txn, onClose }) {
   const [date, setDate] = useState(txn.txn_date);
   const [merchant, setMerchant] = useState(txn.merchant);
+  const [amount, setAmount] = useState(String(txn.amount));
   const [category, setCategory] = useState(txn.category);
   const [categoryTouched, setCategoryTouched] = useState(false);
   const [applyToMerchant, setApplyToMerchant] = useState(true);
@@ -17,7 +18,8 @@ export function EditTransactionDialog({ txn, onClose }) {
   const othersToMove = dataset.value.filter(t => t.id !== txn.id && t.merchant === name && t.category !== category).length;
   const leaves = leafCategories();
   const options = leaves.includes(category) ? leaves : [category, ...leaves];
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const amountValue = parseFloat(amount.replace(',', '.'));
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(amountValue);
 
   function onMerchantInput(value) {
     setMerchant(value);
@@ -27,7 +29,7 @@ export function EditTransactionDialog({ txn, onClose }) {
   }
 
   function save() {
-    editTransaction(txn.id, { txn_date: date, merchant, category, applyToMerchant });
+    editTransaction(txn.id, { txn_date: date, merchant, amount: amountValue, category, applyToMerchant });
     onClose();
   }
 
@@ -47,6 +49,9 @@ export function EditTransactionDialog({ txn, onClose }) {
         <p class="panel-hint">
           Rename it to split it off as its own merchant (e.g. "{txn.orig?.merchant ?? txn.merchant} - gifts"), or pick an existing name to join that merchant.
         </p>
+        <label>Amount (kr)
+          <input type="text" inputMode="decimal" class="budget-input" value={amount} onInput={(e) => setAmount(e.currentTarget.value)} />
+        </label>
         <label>Category
           <select class="cat-select" value={category} onChange={(e) => { setCategory(e.currentTarget.value); setCategoryTouched(true); }}>
             {options.map(c => <option key={c} value={c}>{c}</option>)}
@@ -60,8 +65,8 @@ export function EditTransactionDialog({ txn, onClose }) {
           </span>
         </label>
         <p class="panel-hint">
-          {txn.amount.toFixed(2)} kr · {txn.card}
-          {txn.orig && ` · from the bank as "${txn.orig.merchant}" on ${txn.orig.txn_date}`}
+          {txn.card}
+          {txn.orig && ` · from the bank as "${txn.orig.merchant}", ${(txn.orig.amount ?? txn.amount).toFixed(2)} kr on ${txn.orig.txn_date}`}
         </p>
         <div class="edit-actions">
           <button class="primary" disabled={!valid} onClick={save}>Save</button>

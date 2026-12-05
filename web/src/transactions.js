@@ -37,20 +37,23 @@ export function recategorizeTransactions(ids, newCategory) {
   }
 }
 
-// The Edit transaction dialog: change one transaction's date, merchant name and category. Renaming
-// the merchant (e.g. "Shop - gifts" vs "Shop") splits it off as its own merchant with its own
-// category. The bank's original date and merchant are kept in `orig` the first time either changes,
-// so re-importing that statement doesn't add the transaction again (see transactionKey).
-// With `applyToMerchant`, the category also goes to every transaction of the (new) merchant name
-// and becomes its override, like the row dropdown; without it, only this transaction changes.
-export function editTransaction(id, { txn_date, merchant, category, applyToMerchant }) {
+// The Edit transaction dialog: change one transaction's date, merchant name, amount and category.
+// Renaming the merchant (e.g. "Shop - gifts" vs "Shop") splits it off as its own merchant with its
+// own category. The bank's original date, merchant and amount are kept in `orig` the first time any
+// of them changes, so re-importing that statement doesn't add the transaction again (see
+// transactionKey). With `applyToMerchant`, the category also goes to every transaction of the
+// (new) merchant name and becomes its override, like the row dropdown; without it, only this
+// transaction changes.
+export function editTransaction(id, { txn_date, merchant, amount, category, applyToMerchant }) {
   const txn = dataset.value.find(t => t.id === id);
   if (!txn) return;
   const name = merchant.trim() || txn.merchant;
-  const orig = txn.orig || { txn_date: txn.txn_date, merchant: txn.merchant };
+  const value = Number.isFinite(amount) ? amount : txn.amount;
+  // `orig` saved before amounts were editable has no amount — the current one is still the bank's.
+  const orig = { txn_date: txn.txn_date, merchant: txn.merchant, amount: txn.amount, ...txn.orig };
   const { orig: _previous, ...rest } = txn;
-  const edited = { ...rest, txn_date, month: monthLabel(txn_date), merchant: name, category };
-  if (orig.txn_date !== txn_date || orig.merchant !== name) edited.orig = orig;
+  const edited = { ...rest, txn_date, month: monthLabel(txn_date), merchant: name, amount: value, category };
+  if (orig.txn_date !== txn_date || orig.merchant !== name || orig.amount !== value) edited.orig = orig;
 
   let others = 0;
   dataset.value = dataset.value.map(t => {
