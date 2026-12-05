@@ -13,8 +13,12 @@ import { setStatus, showToast, busy } from './lib/ui.js';
 import { monthLabel } from './lib/months.js';
 import { markUnsaved } from './persistence.js';
 
+// Identifies a transaction as the bank reported it. An edited transaction keeps its bank date and
+// merchant in `orig` (see editTransaction), so re-importing the statement still recognizes it.
 export function transactionKey(t) {
-  return [t.txn_date, t.merchant.trim().toLowerCase(), t.amount.toFixed(2), t.card].join('|');
+  const date = t.orig?.txn_date ?? t.txn_date;
+  const merchant = t.orig?.merchant ?? t.merchant;
+  return [date, merchant.trim().toLowerCase(), t.amount.toFixed(2), t.card].join('|');
 }
 
 // For each calendar month present, keeps the balance from that month's latest-dated row — the

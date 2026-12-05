@@ -6,6 +6,7 @@ import { leafCategories } from '../categories.js';
 import { recategorizeTransaction, recategorizeTransactions } from '../transactions.js';
 import { SortableTable } from './SortableTable.jsx';
 import { SaveChangesButton } from './SaveChangesButton.jsx';
+import { EditTransactionDialog } from './EditTransactionDialog.jsx';
 
 // Port of index.html's groupMeta() — the summary line shown next to a collapsed category/
 // subcategory group.
@@ -29,7 +30,7 @@ function groupMeta(rows, grandTotal, isExcluded, monthCount, totalIncome, monthl
 // the rows of the table these columns render, for its header's select-all checkbox.
 function transactionsColumns(selection, tableRows) {
   const leaves = leafCategories();
-  const { selected, setSelected } = selection;
+  const { selected, setSelected, onEdit } = selection;
   const selectedCount = tableRows.filter(r => selected.has(r.id)).length;
   return [
     {
@@ -47,7 +48,16 @@ function transactionsColumns(selection, tableRows) {
       )
     },
     { label: 'Date', sortValue: r => r.txn_date, render: r => r.txn_date },
-    { label: 'Merchant', sortValue: r => r.merchant, render: r => r.merchant },
+    {
+      label: 'Merchant',
+      sortValue: r => r.merchant,
+      render: r => (
+        <>
+          {r.merchant}
+          {r.orig && <span class="edited-mark" title={`From the bank as "${r.orig.merchant}" on ${r.orig.txn_date}`}>edited</span>}
+        </>
+      )
+    },
     { label: 'Amount', sortValue: r => r.amount, render: r => r.amount.toFixed(2), align: 'right' },
     { label: 'Card', sortValue: r => r.card, render: r => r.card },
     {
@@ -61,6 +71,14 @@ function transactionsColumns(selection, tableRows) {
           </select>
         );
       }
+    },
+    {
+      label: 'Edit',
+      sortable: false,
+      header: <span class="visually-hidden">Edit</span>,
+      render: r => (
+        <button class="btn-sm" onClick={() => onEdit(r)} aria-label={`Edit ${r.merchant} on ${r.txn_date}`} title="Edit date, merchant or category">✎</button>
+      )
     }
   ];
 }
@@ -126,6 +144,7 @@ export function TransactionsCard() {
   // Multi-select for bulk recategorizing: transaction ids ticked in any group's table.
   const [selected, setSelectedIds] = useState(() => new Set());
   const [bulkCategory, setBulkCategory] = useState('');
+  const [editing, setEditing] = useState(null);
 
   function setSelected(ids, on) {
     setSelectedIds(prev => {
@@ -178,7 +197,7 @@ export function TransactionsCard() {
   // the user can no longer see.
   const shownIds = new Set(rows.map(r => r.id));
   const selectedShown = [...selected].filter(id => shownIds.has(id));
-  const selection = { selected: new Set(selectedShown), setSelected };
+  const selection = { selected: new Set(selectedShown), setSelected, onEdit: setEditing };
 
   function applyBulk() {
     recategorizeTransactions(selectedShown, bulkCategory);
@@ -253,6 +272,7 @@ export function TransactionsCard() {
           </>
         )}
       </div>
+      {editing && <EditTransactionDialog key={editing.id} txn={editing} onClose={() => setEditing(null)} />}
     </details>
   );
 }

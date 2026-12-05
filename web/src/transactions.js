@@ -3,9 +3,10 @@
 // merchant's category is meant to be consistent, and records the new category as an override so
 // future imports of that merchant categorize the same way.
 
-import { dataset, overrides } from './state.js';
+import { dataset, overrides, rangeFilter } from './state.js';
 import { markUnsaved } from './persistence.js';
 import { showToast } from './lib/ui.js';
+import { monthLabel, monthSortKey } from './lib/months.js';
 
 export function recategorizeTransaction(id, newCategory) {
   recategorizeTransactions([id], newCategory);
@@ -34,4 +35,38 @@ export function recategorizeTransactions(ids, newCategory) {
   } else if (count > 1) {
     showToast(`Recategorized all ${count} "${[...merchants][0]}" transactions to ${newCategory}.`, 'success');
   }
+}
+
+// The Edit transaction dialog: change one transaction's date, merchant name and category. Renaming
+// the merchant (e.g. "Shop - gifts" vs "Shop") splits it off as its own merchant with its own
+// category. The bank's original date and merchant are kept in `orig` the first time either changes,
+// so re-importing that statement doesn't add the transaction again (see transactionKey).
+// With `applyToMerchant`, the category also goes to every transaction of the (new) merchant name
+// and becomes its override, like the row dropdown; without it, only this transaction changes.
+export function editTransaction(id, { txn_date, merchant, category, applyToMerchant }) {
+  const txn = dataset.value.find(t => t.id === id);
+  if (!txn) return;
+  const name = merchant.trim() || txn.merchant;
+  const orig = txn.orig || { txn_date: txn.txn_date, merchant: txn.merchant };
+  const { orig: _previous, ...rest } = txn;
+  const edited = { ...rest, txn_date, month: monthLabel(txn_date), merchant: name, category };
+  if (orig.txn_date !== txn_date || orig.merchant !== name) edited.orig = orig;
+
+  let others = 0;
+  dataset.value = dataset.value.map(t => {
+    if (t.id === id) return edited;
+    if (applyToMerchant && t.merchant === name && t.category !== category) {
+      others++;
+      return { ...t, category };
+    }
+    return t;
+  });
+  if (applyToMerchant) overrides.value = { ...overrides.value, [name]: category };
+  markUnsaved();
+  const { from, to } = rangeFilter.value;
+  const outside = from && to && (monthSortKey(edited.month) < monthSortKey(from) || monthSortKey(edited.month) > monthSortKey(to));
+  const parts = ['Transaction updated.'];
+  if (others) parts.push(`Also moved ${others} other "${name}" transaction${others === 1 ? '' : 's'} to ${category}.`);
+  if (outside) parts.push(`It's now in ${edited.month}, outside the selected period.`);
+  showToast(parts.join(' '), 'success');
 }
