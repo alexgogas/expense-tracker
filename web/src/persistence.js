@@ -17,7 +17,7 @@ import {
   fileIds, folderId, dataset, aliases, overrides, learnedLookup, accountBalances,
   categoryTree, budgets, budgetPeriods, iskYtdPct, notes, mortgageModel,
   sparkontoReferences, incomeModel, unsavedChanges, REQUIRED_FILES, FOLDER_STORAGE_KEY,
-  DEFAULT_BANK_REFERENCES, categorizationRules, categoryRoles
+  DEFAULT_BANK_REFERENCES, categorizationRules, categoryRoles, potLabels
 } from './state.js';
 import { downloadFile, updateFileContent, createFileInFolder, listFilesInFolder } from './drive.js';
 import { setStatus, showToast, busy } from './lib/ui.js';
@@ -45,7 +45,8 @@ export function buildAppSettings() {
     categoryTree: categoryTree.value, budgets: budgets.value, budgetPeriods: budgetPeriods.value,
     iskYtdPct: iskYtdPct.value, notes: notes.value, mortgageModel: mortgageModel.value,
     sparkontoReferences: sparkontoReferences.value, incomeModel: incomeModel.value,
-    categorizationRules: categorizationRules.value, categoryRoles: categoryRoles.value
+    categorizationRules: categorizationRules.value, categoryRoles: categoryRoles.value,
+    potLabels: potLabels.value
   };
 }
 
@@ -148,6 +149,7 @@ export async function loadAllData() {
       budgetPeriods.value = s.budgetPeriods ?? {};
       iskYtdPct.value = s.iskYtdPct ?? 0;
       notes.value = s.notes ?? '';
+      potLabels.value = s.potLabels ?? {};
       const loadedMortgageModel = s.mortgageModel ?? freshMortgageModel();
       // Backward compat: mortgageModel saved before originalLoanAmount existed used the
       // outstanding balance as the amortization base too.
@@ -177,6 +179,7 @@ export async function loadAllData() {
       budgetPeriods.value = legacyBudgetPeriods ?? {};
       iskYtdPct.value = legacyIskYtdPct ?? 0;
       notes.value = legacyNotes ?? '';
+      potLabels.value = {};
       const migratedMortgageModel = legacyMortgageModel ?? freshMortgageModel();
       if (migratedMortgageModel.originalLoanAmount === undefined) migratedMortgageModel.originalLoanAmount = migratedMortgageModel.loanBalance;
       mortgageModel.value = migratedMortgageModel;

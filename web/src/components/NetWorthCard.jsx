@@ -9,7 +9,7 @@ import { view, settingsTab } from '../lib/ui.js';
 import {
   netOfIncomeTax, netWorthMonths, netWorthSelectableMonths,
   effectiveInterestRateForMonth, sortedAmortizationSchedule,
-  effectiveAmortizationRateForMonth, computeFlowBucketBalances,
+  effectiveAmortizationRateForMonth, SAVINGS_POTS, potLabel, potBalanceSeries,
   setNetWorthRangeFrom, setNetWorthRangeTo
 } from '../networth.js';
 
@@ -25,7 +25,15 @@ export function buildNetWorthChartData() {
   if (hasSparkontoBalance) {
     datasets.push({
       label: NET_WORTH_ACCOUNT,
-      data: months.map(m => (accountBalances.value[m] && accountBalances.value[m][NET_WORTH_ACCOUNT]) || 0),
+      // A month with no Sparkonto import keeps the last known balance rather than dropping to 0.
+      data: (() => {
+        let last = 0;
+        return months.map(m => {
+          const v = accountBalances.value[m]?.[NET_WORTH_ACCOUNT];
+          if (typeof v === 'number') last = v;
+          return last;
+        });
+      })(),
       backgroundColor: colorForIndex(0),
       stack: 'balance',
       type: 'bar',
@@ -33,26 +41,19 @@ export function buildNetWorthChartData() {
     });
   }
 
-  const FLOW_BUCKETS = [
-    { key: 'isk', label: 'ISK' },
-    { key: 'external-savings', label: 'External savings (until returned)' },
-    { key: 'fixed-term-deposit', label: 'Fixed-term deposit' }
-  ];
-  FLOW_BUCKETS.forEach((bucket, idx) => {
-    const byMonth = computeFlowBucketBalances(bucket.key);
-    if (!Object.keys(byMonth).length) return;
-    let last = 0;
-    let data = months.map(m => {
-      if (Object.prototype.hasOwnProperty.call(byMonth, m)) last = byMonth[m];
-      return last;
-    });
-    let label = bucket.label;
+  SAVINGS_POTS.forEach((pot, idx) => {
+    const series = potBalanceSeries(pot.key, months);
+    if (!series.hasData) return;
+    let data = series.data;
+    let label = potLabel(pot.key);
+    // The YTD % estimate only stands in for ISK's investment performance when no real balance has
+    // been entered for it — an entered balance already includes that performance.
     const ytdPct = iskYtdPct.value;
-    if (bucket.key === 'isk' && ytdPct) {
+    if (pot.key === 'isk' && ytdPct && !series.hasEntries) {
       const yearStartLabel = 'Jan-' + todayMonthLabel().split('-')[1];
       const factor = 1 + ytdPct / 100;
       data = data.map((v, i) => (monthSortKey(months[i]) >= monthSortKey(yearStartLabel) ? v * factor : v));
-      label = `${bucket.label} (YTD ${ytdPct > 0 ? '+' : ''}${ytdPct}%)`;
+      label = `${label} (YTD ${ytdPct > 0 ? '+' : ''}${ytdPct}%)`;
     }
     datasets.push({
       label,
@@ -364,9 +365,11 @@ export function NetWorthCard() {
         </div>
       </summary>
       <p style={{ color: 'var(--text-dim)', fontSize: '13px', margin: '0 0 14px' }}>
-        Balances, holdings, mortgage cost, and salary come straight from your imported
-        transactions. Projections run out to the "To" month; their assumptions (income, mortgage,
-        ISK performance) are in{' '}
+        Balances, holdings, mortgage cost, and salary come from your imported transactions; savings
+        pots can be corrected with real balances and renamed in{' '}
+        <button class="link-btn" onClick={() => { settingsTab.value = 'accounts'; view.value = 'settings'; }}>Settings → Accounts</button>.
+        Projections run out to the "To" month; their assumptions (income, mortgage, ISK performance)
+        are in{' '}
         <button class="link-btn" onClick={() => { settingsTab.value = 'projections'; view.value = 'settings'; }}>Settings → Projections</button>.
       </p>
       <div id="networth-range-filter-row">

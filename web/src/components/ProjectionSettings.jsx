@@ -20,7 +20,8 @@ export function ProjectionSettings() {
       <p class="panel-hint">
         The ISK pot is tracked from net deposits/withdrawals only, which misses investment
         performance. Enter your broker's reported year-to-date % change to correct it to today's
-        real value (applied from the start of the current calendar year).
+        real value (applied from the start of the current calendar year). Ignored once you've entered
+        a real ISK balance in Settings → Accounts.
       </p>
       <div class="mortgage-model-row">
         <label>ISK YTD % change <input type="number" class="budget-input" step="0.1" placeholder="e.g. 8.5"
