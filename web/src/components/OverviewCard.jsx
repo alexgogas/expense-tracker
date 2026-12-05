@@ -1,15 +1,16 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { useSignalEffect } from '@preact/signals';
 import Chart from 'chart.js/auto';
-import { rangeFilter, drillState, merchantFocus } from '../state.js';
-import { rangeFilteredDataset, visibleMonths, visibleBuckets, bucketOf, bucketLabel, isDailyMode, sortedMonthList } from '../lib/dataset.js';
+import { drillState, merchantFocus } from '../state.js';
+import { rangeFilteredDataset, visibleMonths, visibleBuckets, bucketOf, bucketLabel, isDailyMode } from '../lib/dataset.js';
 import { colorForIndex, legendDoubleClickHandler, budgetContributionForSeries, downloadChartPNG } from '../lib/charts.js';
 import { statusLine } from '../lib/ui.js';
-import { subcategoryListWithOther, rowsForSubcategoryBucket, merchantSummaryRows, drillDown, drillBack, toggleMerchantFocus, setRangeFrom, setRangeTo } from '../overview.js';
+import { subcategoryListWithOther, rowsForSubcategoryBucket, merchantSummaryRows, drillDown, drillBack, toggleMerchantFocus } from '../overview.js';
 import { SortableTable } from './SortableTable.jsx';
 import { Stat } from './Stat.jsx';
 import { BudgetProgress } from './BudgetProgress.jsx';
 import { TransactionTable } from './TransactionsCard.jsx';
+import { RangePicker } from './RangePicker.jsx';
 
 // Port of index.html's renderSpendChart(), split into pure data/options builders called from a
 // useSignalEffect below (see SavingsCard.jsx's comment on useSignalEffect vs useEffect).
@@ -258,7 +259,6 @@ export function OverviewCard() {
   const counted = rows.filter(i => i.category !== 'Excluded');
   const total = counted.reduce((s, i) => s + i.amount, 0);
   const months = visibleMonths();
-  const monthOptions = sortedMonthList();
 
   const level = drillState.value.level;
   const breadcrumbVisible = level !== 'top';
@@ -277,19 +277,9 @@ export function OverviewCard() {
         <Stat label="Total tracked" value={Math.round(total).toLocaleString() + ' kr'} />
         <Stat label="Months covered" value={months.length} />
       </div>
-      <div id="range-filter-row">
-        <label>From
-          <select class="cat-select" value={rangeFilter.value.from || ''} onChange={(e) => setRangeFrom(e.currentTarget.value)}>
-            {monthOptions.map(m => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </label>
-        <label>To
-          <select class="cat-select" value={rangeFilter.value.to || ''} onChange={(e) => setRangeTo(e.currentTarget.value)}>
-            {monthOptions.map(m => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </label>
+      <RangePicker>
         <button class="btn-sm" style={{ marginLeft: 'auto' }} onClick={() => downloadChartPNG(chartRef.current, 'spend-chart.png')}>Export chart</button>
-      </div>
+      </RangePicker>
       {breadcrumbVisible && (
         <div id="breadcrumb-row">
           <button onClick={drillBack}>← Back</button>
