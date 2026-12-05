@@ -42,10 +42,13 @@ export function slidingWindowTrend(values, windowSize) {
 }
 
 export function recomputeReferenceLines(chart) {
-  const trendDs = chart.data.datasets.find(d => d.label === 'Trend' || d.label === 'Trend (total savings)');
+  const trendDs = chart.data.datasets.find(d => d.label === 'Trend');
   const avgDs = chart.data.datasets.find(d => d.label === 'Average');
   const budgetDs = chart.data.datasets.find(d => d.label === 'Budget');
-  if (!trendDs && !avgDs && !budgetDs) return;
+  // Net Worth chart's lines (see buildNetWorthChartData).
+  const totalSavingsDs = chart.data.datasets.find(d => d.label === 'Total savings');
+  const movingAvgDs = chart.data.datasets.find(d => d.label === '3-month average');
+  if (!trendDs && !avgDs && !budgetDs && !totalSavingsDs && !movingAvgDs) return;
 
   const primaryStack = chart.data.datasets.some(d => d.stack === 'balance') ? 'balance' : 'spend';
 
@@ -58,19 +61,22 @@ export function recomputeReferenceLines(chart) {
   );
   const avgValue = totalData.reduce((s, v) => s + v, 0) / (bucketCount || 1);
 
-  if (trendDs) {
-    if (primaryStack === 'balance') {
-      let lastBalanceIdx = bucketCount - 1;
-      while (lastBalanceIdx >= 0 && !chart.data.datasets.some(d => d.stack === 'balance' && d.data[lastBalanceIdx] != null)) {
-        lastBalanceIdx--;
-      }
-      if (lastBalanceIdx > 0 && chart.data.labels[lastBalanceIdx] === todayMonthLabel()) lastBalanceIdx--;
-      trendDs.data = slidingWindowTrend(totalData.slice(0, lastBalanceIdx + 1), 3)
-        .concat(totalData.slice(lastBalanceIdx + 1).map(() => null));
-    } else {
-      trendDs.data = totalData;
+  if (primaryStack === 'balance' && (totalSavingsDs || movingAvgDs)) {
+    // Months after the last real balance are projections: no total there.
+    let lastBalanceIdx = bucketCount - 1;
+    while (lastBalanceIdx >= 0 && !chart.data.datasets.some(d => d.stack === 'balance' && d.data[lastBalanceIdx] != null)) {
+      lastBalanceIdx--;
+    }
+    const afterLast = idx => idx > lastBalanceIdx;
+    if (totalSavingsDs) totalSavingsDs.data = totalData.map((v, idx) => (afterLast(idx) ? null : v));
+    if (movingAvgDs) {
+      let lastCompleteIdx = lastBalanceIdx;
+      if (lastCompleteIdx > 0 && chart.data.labels[lastCompleteIdx] === todayMonthLabel()) lastCompleteIdx--;
+      movingAvgDs.data = slidingWindowTrend(totalData.slice(0, lastCompleteIdx + 1), 3)
+        .concat(totalData.slice(lastCompleteIdx + 1).map(() => null));
     }
   }
+  if (trendDs) trendDs.data = totalData;
   if (avgDs) avgDs.data = totalData.map(() => avgValue);
 
   if (budgetDs) {

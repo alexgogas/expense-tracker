@@ -72,17 +72,35 @@ export function buildNetWorthChartData() {
   const lastActualTotal = lastActualIdx >= 0 ? totalPerMonth[lastActualIdx] : 0;
   const lastRealMonth = lastActualIdx >= 0 ? months[lastActualIdx] : null;
 
-  const trendData = slidingWindowTrend(totalPerMonth.slice(0, lastActualIdx + 1), 3)
-    .concat(totalPerMonth.slice(lastActualIdx + 1).map(() => null));
+  // Total savings: the exact sum of the balance bars, every month including the current one.
+  // 3-month average: a smoothed view of that total, through the last complete month only (the
+  // current month is still incomplete). Both are recomputed from the visible bars when series are
+  // toggled in the legend (recomputeReferenceLines).
   datasets.push({
-    label: 'Trend (total savings)',
-    data: trendData,
+    label: 'Total savings',
+    data: totalPerMonth.slice(),
     type: 'line',
-    stack: 'trend-line',
+    stack: 'total-line',
     borderColor: '#e8eaed',
     backgroundColor: '#e8eaed',
     borderWidth: 2,
     pointRadius: 3,
+    tension: 0,
+    fill: false,
+    yAxisID: 'y'
+  });
+  const averageData = slidingWindowTrend(totalPerMonth.slice(0, lastActualIdx + 1), 3)
+    .concat(totalPerMonth.slice(lastActualIdx + 1).map(() => null));
+  datasets.push({
+    label: '3-month average',
+    data: averageData,
+    type: 'line',
+    stack: 'average-line',
+    borderColor: '#9aa4b2',
+    backgroundColor: '#9aa4b2',
+    borderWidth: 1.5,
+    borderDash: [4, 4],
+    pointRadius: 0,
     tension: 0.15,
     fill: false,
     yAxisID: 'y'
