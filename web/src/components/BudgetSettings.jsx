@@ -1,6 +1,7 @@
 import { budgets, budgetPeriods } from '../state.js';
 import { budgetSummary, budgetColorForPct, setBudget, setBudgetPeriod } from '../budgets.js';
 import { actualSpendForPath } from '../lib/dataset.js';
+import { RangePicker } from './RangePicker.jsx';
 
 function BudgetRowRight({ path, explicitMonthlyBudget, actual, effectiveRangeBudget, isRolledUp }) {
   const period = budgetPeriods.value[path] || 'month';
@@ -45,9 +46,11 @@ export function BudgetSettings() {
       <p class="panel-hint">
         Set a budget per category or subcategory, as kr/mo or kr/yr — use kr/yr for lumpy,
         non-recurring spend (travel, one-off shopping). A category with no budget of its own uses
-        the sum of its subcategories' budgets. Actual spend shown here is for the date range
-        selected on the dashboard (budgets prorated to the months in range).
+        the sum of its subcategories' budgets. Actual spend and % are for the period below (budgets
+        prorated to its {monthCount} month{monthCount === 1 ? '' : 's'}) — the same period as the
+        dashboard, so changing it here changes it there too.
       </p>
+      <div style={{ marginBottom: '12px' }}><RangePicker /></div>
       {rows.map(({ entry, rangeBudget, actual, isRolledUp }) => (
         <div class="cat-tree-row" key={entry.key}>
           <div class="cat-tree-header">
