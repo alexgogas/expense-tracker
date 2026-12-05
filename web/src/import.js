@@ -138,28 +138,37 @@ export async function handleFile(file) {
     const { results, unmatched } = processImport(rawRows, format, aliases.value, overrides.value, learnedLookup.value, sparkontoReferences.value,
       { rules: categorizationRules.value, roles: categoryRoles.value });
 
-    // Skip transactions that already exist in the dataset, or repeat within this same file (same
-    // date, merchant, amount and card), so re-importing an overlapping statement is a no-op.
-    const existingByKey = new Map(dataset.value.map(t => [transactionKey(t), t]));
-    const seenInBatch = new Set();
+    // Skip transactions that are already saved, so re-importing an overlapping statement is a
+    // no-op. Matched by count, not mere presence: two identical purchases (same date, merchant,
+    // amount and card) are both real, so a file with 2 copies against 1 already saved adds 1.
+    const existingByKey = new Map();
+    dataset.value.forEach(t => {
+      const key = transactionKey(t);
+      if (!existingByKey.has(key)) existingByKey.set(key, []);
+      existingByKey.get(key).push(t);
+    });
+    const seenInBatch = new Map();
     const deduped = [];
     const flowBucketUpgrades = [];
     let duplicateCount = 0;
+    let repeatCount = 0;
     results.forEach(r => {
       const key = transactionKey(r);
-      const existing = existingByKey.get(key);
-      if (existing || seenInBatch.has(key)) {
+      const occurrence = seenInBatch.get(key) || 0;
+      seenInBatch.set(key, occurrence + 1);
+      const existing = (existingByKey.get(key) || [])[occurrence];
+      if (existing) {
         duplicateCount++;
         // Upgrade path: a Sparkonto transaction saved before ISK/external-savings/fixed-term-
         // deposit tracking existed has no _flowBucket of its own. Re-importing the same file now
         // would otherwise just discard this duplicate forever, permanently blocking that pot's
         // balance from ever being derived — so patch the existing record in instead.
-        if (existing && r._flowBucket && !existing._flowBucket) {
+        if (r._flowBucket && !existing._flowBucket) {
           flowBucketUpgrades.push({ id: existing.id, flowBucket: r._flowBucket, rawSign: r._rawSign });
         }
         return;
       }
-      seenInBatch.add(key);
+      if (occurrence > 0) repeatCount++;
       deduped.push(r);
     });
     const dedupedSet = new Set(deduped);
@@ -176,7 +185,7 @@ export async function handleFile(file) {
       if (balanceRows.length) balanceUpdates = extractMonthEndBalances(balanceRows);
     }
 
-    pendingImport.value = { results: deduped, unmatched: dedupedUnmatched, format, balanceUpdates, flowBucketUpgrades, duplicateCount };
+    pendingImport.value = { results: deduped, unmatched: dedupedUnmatched, format, balanceUpdates, flowBucketUpgrades, duplicateCount, repeatCount };
     setStatus('');
   } catch (err) {
     setStatus('');
@@ -192,9 +201,8 @@ export function setSparkontoReference(field, rawValue) {
   markUnsaved();
 }
 
-// `choices` is { unmatchedIdx: chosenCategory }, from the ImportResults component's local state —
-// the reactive equivalent of the old app reading `<select data-unmatched-idx>` elements straight
-// out of the DOM at save time.
+// `choices` is { merchant: chosenCategory }, from the ImportResults component's local state — one
+// pick per merchant applies to all of that merchant's unmatched rows (and becomes its override).
 export async function saveImport(choices) {
   const pending = pendingImport.value;
   if (!pending || busy.value) return;
@@ -206,8 +214,8 @@ export async function saveImport(choices) {
   // Map, so nothing is mutated in place.
   const newOverrides = { ...overrides.value };
   const categoryOverridesByRow = new Map();
-  pending.unmatched.forEach((row, idx) => {
-    const chosenCategory = choices[idx] || 'Other > Uncategorized';
+  pending.unmatched.forEach(row => {
+    const chosenCategory = choices[row.merchant] || 'Other > Uncategorized';
     if (chosenCategory !== 'Other > Uncategorized') {
       newOverrides[row.merchant] = chosenCategory;
       categoryOverridesByRow.set(row, chosenCategory);

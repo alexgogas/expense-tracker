@@ -77,9 +77,9 @@ Categories are two-level (`"Top > Sub"`). The live tree is `categoryTree` in `ap
 
 1. User picks a format (`format-pill` buttons set the `selectedFormat` signal: `eurobonus` .xlsx, `amex` .xlsx, `personkonto` .csv, or `sparkonto` .csv) and drops/selects a file.
 2. `handleFile` routes to `parseXlsx` (via the `xlsx` npm package, reading specific named sheets and fixed header rows/ranges per format) or `parsePersonkontoCSV` (manual `;`-delimited parsing with BOM stripping) to get raw rows.
-3. `processImport` (from the categorization engine) parses + categorizes, returning `{ results, unmatched }`; deduped against the existing dataset and staged onto the `pendingImport` signal — *not* saved yet.
-4. `ImportPanel` shows unmatched rows with a category `<select>` per row (tracked as local component state) so the user can resolve them before saving.
-5. `saveImport(choices)` applies the manually-picked categories, assigns new sequential `id`s (`max existing id + 1`), appends to `dataset`, and writes both `canonical_dataset.json` and `canonical_overrides.json` back to Drive.
+3. `processImport` (from the categorization engine) parses + categorizes, returning `{ results, unmatched }`; deduped against the existing dataset by count per `transactionKey` (date, merchant, amount, card — so a genuine repeat purchase isn't dropped, while re-importing an overlapping statement adds nothing) and staged onto the `pendingImport` signal — *not* saved yet.
+4. `ImportPanel` groups unmatched rows by merchant, with one category `<select>` per merchant (tracked as local component state, `{ merchant: category }`) so the user can resolve them before saving.
+5. `saveImport(choices)` applies the manually-picked categories (each also recorded as that merchant's override), assigns new sequential `id`s (`max existing id + 1`), appends to `dataset`, and writes both `canonical_dataset.json` and `canonical_overrides.json` back to Drive.
 
 ### Dashboard / charts
 
