@@ -3,7 +3,7 @@
 // drillState/rangeFilter mutation setters, and the one-time state reset the old app did inside
 // renderOverview() at the end of every loadAllData() call.
 
-import { categoryTree, rangeFilter, drillState, netWorthRangeFilter, DEFAULT_HISTORY_MONTHS, defaultNetWorthRange } from './state.js';
+import { categoryTree, rangeFilter, drillState, merchantFocus, netWorthRangeFilter, DEFAULT_HISTORY_MONTHS, defaultNetWorthRange } from './state.js';
 import { sortedMonthList } from './lib/dataset.js';
 import { monthSortKey, todayMonthLabel, addMonthsToLabel } from './lib/months.js';
 
@@ -46,10 +46,18 @@ export function merchantSummaryRows(rows) {
 export function drillDown(category) {
   if (drillState.value.level !== 'top' || !category) return;
   drillState.value = categoryHasSubs(category) ? { level: 'sub', category } : { level: 'merchant', category };
+  merchantFocus.value = null;
 }
 
 export function drillBack() {
   drillState.value = { level: 'top', category: null };
+  merchantFocus.value = null;
+}
+
+// Opens (or, if already open, closes) a merchant's transaction list under the drill-down.
+export function toggleMerchantFocus(merchant, sub = null) {
+  const cur = merchantFocus.value;
+  merchantFocus.value = cur && cur.merchant === merchant && cur.sub === sub ? null : { merchant, sub };
 }
 
 export function setRangeFrom(from) {
@@ -83,4 +91,5 @@ export function initOverviewState() {
   rangeFilter.value = { from, to: lastMonth };
   netWorthRangeFilter.value = defaultNetWorthRange();
   drillState.value = { level: 'top', category: null };
+  merchantFocus.value = null;
 }

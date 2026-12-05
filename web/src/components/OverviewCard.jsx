@@ -1,14 +1,15 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { useSignalEffect } from '@preact/signals';
 import Chart from 'chart.js/auto';
-import { rangeFilter, drillState } from '../state.js';
+import { rangeFilter, drillState, merchantFocus } from '../state.js';
 import { rangeFilteredDataset, visibleMonths, visibleBuckets, bucketOf, bucketLabel, isDailyMode, sortedMonthList } from '../lib/dataset.js';
 import { colorForIndex, legendDoubleClickHandler, budgetContributionForSeries, downloadChartPNG } from '../lib/charts.js';
 import { statusLine } from '../lib/ui.js';
-import { subcategoryListWithOther, rowsForSubcategoryBucket, merchantSummaryRows, drillDown, drillBack, setRangeFrom, setRangeTo } from '../overview.js';
+import { subcategoryListWithOther, rowsForSubcategoryBucket, merchantSummaryRows, drillDown, drillBack, toggleMerchantFocus, setRangeFrom, setRangeTo } from '../overview.js';
 import { SortableTable } from './SortableTable.jsx';
 import { Stat } from './Stat.jsx';
 import { BudgetProgress } from './BudgetProgress.jsx';
+import { TransactionTable } from './TransactionsCard.jsx';
 
 // Port of index.html's renderSpendChart(), split into pure data/options builders called from a
 // useSignalEffect below (see SavingsCard.jsx's comment on useSignalEffect vs useEffect).
@@ -98,11 +99,13 @@ function buildSpendChartOptions() {
     maintainAspectRatio: false,
     // Chart.js passes the chart instance as the 3rd onClick arg — no external ref needed to read
     // back which dataset/category was clicked.
+    // Top level: drill into the clicked category (one level only). Merchant level: list the
+    // clicked merchant's transactions under the chart, to review and edit them.
     onClick: (evt, elements, chart) => {
       if (!elements.length) return;
-      if (drillState.value.level !== 'top') return; // only drill down one level from the top view
       const ds = chart.data.datasets[elements[0].datasetIndex];
-      drillDown(ds._category);
+      if (drillState.value.level === 'top') drillDown(ds._category);
+      else if (drillState.value.level === 'merchant' && ds.stack === 'spend') toggleMerchantFocus(ds.label, null);
     },
     scales: {
       x: { stacked: true, ticks: { color: '#9aa4b2' }, grid: { color: '#2a303a' }, title: { display: isDailyMode(), text: 'Day of month', color: '#9aa4b2' } },
@@ -151,38 +154,85 @@ function buildSpendChartOptions() {
   };
 }
 
-function merchantColumns() {
+function merchantColumns(sub) {
+  const focus = merchantFocus.value;
   return [
-    { label: 'Merchant', sortValue: r => r.merchant, render: r => r.merchant },
+    {
+      label: 'Merchant',
+      sortValue: r => r.merchant,
+      render: r => {
+        const open = !!focus && focus.merchant === r.merchant && focus.sub === sub;
+        return (
+          <button class="link-btn" aria-expanded={open} onClick={() => toggleMerchantFocus(r.merchant, sub)}
+            title={open ? 'Hide transactions' : 'Show and edit transactions'}>
+            {open ? '▾' : '▸'} {r.merchant}
+          </button>
+        );
+      }
+    },
     { label: 'Transactions', sortValue: r => r.count, render: r => String(r.count), align: 'right' },
     { label: 'Total', sortValue: r => r.total, render: r => Math.round(r.total).toLocaleString() + ' kr', align: 'right' }
   ];
 }
 
+// One merchant's transactions (in the current range and drill-down scope), editable in place.
+function MerchantTransactions({ merchant, rows }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [merchant]);
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  return (
+    <div class="merchant-transactions" ref={ref}>
+      <div class="merchant-transactions-head">
+        <strong>{merchant}</strong>
+        <span>{rows.length} transaction{rows.length === 1 ? '' : 's'} · {Math.round(total).toLocaleString()} kr</span>
+        <button class="btn-sm" style={{ marginLeft: 'auto' }} onClick={() => { merchantFocus.value = null; }}>Close</button>
+      </div>
+      {rows.length
+        ? <TransactionTable rows={rows} />
+        : <p class="panel-hint">No transactions left for this merchant here — they were edited or moved.</p>}
+    </div>
+  );
+}
+
 // Port of index.html's renderMerchantSummary(): nothing at the top level, a full sortable
 // merchant-totals table at the merchant level, or one top-5 table per subcategory at the sub
-// level (aggregated across the whole selected range, not just a hovered bucket).
+// level (aggregated across the whole selected range, not just a hovered bucket). Clicking a
+// merchant (here, or its bar at the merchant level) lists its transactions below its table.
 function MerchantSummary({ rows }) {
   const level = drillState.value.level;
+  const focus = merchantFocus.value;
   if (level === 'merchant') {
     const cat = drillState.value.category;
-    const merchRows = merchantSummaryRows(rows.filter(i => i.category.split(' > ')[0] === cat));
-    return <SortableTable rows={merchRows} columns={merchantColumns()} defaultSortIdx={2} defaultSortDir="desc" rowKey={r => r.merchant} />;
+    const catRows = rows.filter(i => i.category.split(' > ')[0] === cat);
+    const merchRows = merchantSummaryRows(catRows);
+    return (
+      <>
+        <p class="panel-hint">Click a merchant — its bar or its name — to see and edit its transactions.</p>
+        <SortableTable rows={merchRows} columns={merchantColumns(null)} defaultSortIdx={2} defaultSortDir="desc" rowKey={r => r.merchant} />
+        {focus && focus.sub === null && <MerchantTransactions merchant={focus.merchant} rows={catRows.filter(i => i.merchant === focus.merchant)} />}
+      </>
+    );
   }
   if (level === 'sub') {
     const cat = drillState.value.category;
     const { subs } = subcategoryListWithOther(cat, rows);
-    return subs.map(sub => {
-      const subRows = rowsForSubcategoryBucket(rows, cat, sub);
-      if (!subRows.length) return null;
-      const topRows = merchantSummaryRows(subRows).sort((a, b) => b.total - a.total).slice(0, 5);
-      return (
-        <div key={sub}>
-          <div style={{ margin: '16px 0 4px', fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>{sub} — top merchants</div>
-          <SortableTable rows={topRows} columns={merchantColumns()} defaultSortIdx={2} defaultSortDir="desc" rowKey={r => r.merchant} />
-        </div>
-      );
-    });
+    return (
+      <>
+        <p class="panel-hint">Click a merchant to see and edit its transactions.</p>
+        {subs.map(sub => {
+          const subRows = rowsForSubcategoryBucket(rows, cat, sub);
+          if (!subRows.length) return null;
+          const topRows = merchantSummaryRows(subRows).sort((a, b) => b.total - a.total).slice(0, 5);
+          return (
+            <div key={sub}>
+              <div style={{ margin: '16px 0 4px', fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>{sub} — top merchants</div>
+              <SortableTable rows={topRows} columns={merchantColumns(sub)} defaultSortIdx={2} defaultSortDir="desc" rowKey={r => r.merchant} />
+              {focus && focus.sub === sub && <MerchantTransactions merchant={focus.merchant} rows={subRows.filter(i => i.merchant === focus.merchant)} />}
+            </div>
+          );
+        })}
+      </>
+    );
   }
   return null;
 }

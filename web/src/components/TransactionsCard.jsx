@@ -26,27 +26,29 @@ function groupMeta(rows, grandTotal, isExcluded, monthCount, totalIncome, monthl
   return parts.join(' · ');
 }
 
-// `selection` is { selected: Set<id>, setSelected(ids, on) } from TransactionsCard; `tableRows` are
-// the rows of the table these columns render, for its header's select-all checkbox.
+// `selection` is { selected: Set<id>, setSelected(ids, on), onEdit(row) } from TransactionsCard —
+// without setSelected there's no checkbox column (see TransactionTable). `tableRows` are the rows of
+// the table these columns render, for its header's select-all checkbox.
 function transactionsColumns(selection, tableRows) {
   const leaves = leafCategories();
   const { selected, setSelected, onEdit } = selection;
-  const selectedCount = tableRows.filter(r => selected.has(r.id)).length;
+  const selectedCount = setSelected ? tableRows.filter(r => selected.has(r.id)).length : 0;
+  const selectColumn = setSelected ? [{
+    label: 'Select',
+    sortable: false,
+    header: (
+      <input type="checkbox" aria-label="Select all in this group"
+        checked={selectedCount > 0 && selectedCount === tableRows.length}
+        indeterminate={selectedCount > 0 && selectedCount < tableRows.length}
+        onChange={(e) => setSelected(tableRows.map(r => r.id), e.currentTarget.checked)} />
+    ),
+    render: r => (
+      <input type="checkbox" aria-label={`Select ${r.merchant} on ${r.txn_date}`}
+        checked={selected.has(r.id)} onChange={(e) => setSelected([r.id], e.currentTarget.checked)} />
+    )
+  }] : [];
   return [
-    {
-      label: 'Select',
-      sortable: false,
-      header: (
-        <input type="checkbox" aria-label="Select all in this group"
-          checked={selectedCount > 0 && selectedCount === tableRows.length}
-          indeterminate={selectedCount > 0 && selectedCount < tableRows.length}
-          onChange={(e) => setSelected(tableRows.map(r => r.id), e.currentTarget.checked)} />
-      ),
-      render: r => (
-        <input type="checkbox" aria-label={`Select ${r.merchant} on ${r.txn_date}`}
-          checked={selected.has(r.id)} onChange={(e) => setSelected([r.id], e.currentTarget.checked)} />
-      )
-    },
+    ...selectColumn,
     { label: 'Date', sortValue: r => r.txn_date, render: r => r.txn_date },
     {
       label: 'Merchant',
@@ -54,7 +56,7 @@ function transactionsColumns(selection, tableRows) {
       render: r => (
         <>
           {r.merchant}
-          {r.orig && <span class="edited-mark" title={`From the bank as "${r.orig.merchant}" on ${r.orig.txn_date}`}>edited</span>}
+          {r.orig && <span class="edited-mark" title={`From the bank as "${r.orig.merchant}", ${(r.orig.amount ?? r.amount).toFixed(2)} kr on ${r.orig.txn_date}`}>edited</span>}
         </>
       )
     },
@@ -81,6 +83,18 @@ function transactionsColumns(selection, tableRows) {
       )
     }
   ];
+}
+
+// A plain list of transactions with the same per-row category dropdown and Edit dialog as the
+// Transactions browser (no multi-select) — used by the Overview's merchant drill-down.
+export function TransactionTable({ rows }) {
+  const [editing, setEditing] = useState(null);
+  return (
+    <>
+      <SortableTable rows={rows} columns={transactionsColumns({ onEdit: setEditing }, rows)} defaultSortIdx={0} defaultSortDir="desc" rowKey={r => r.id} />
+      {editing && <EditTransactionDialog key={editing.id} txn={editing} onClose={() => setEditing(null)} />}
+    </>
+  );
 }
 
 // A transaction filed directly under a top category (no subcategory) still needs somewhere to
