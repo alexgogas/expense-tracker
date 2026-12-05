@@ -12,12 +12,28 @@ const FORMATS = [
   { key: 'sparkonto', label: 'Nordea Sparkonto (.csv)', ext: '.csv' }
 ];
 
+// Unmatched rows grouped by merchant — one category pick per merchant, most frequent first.
+function groupByMerchant(rows) {
+  const groups = new Map();
+  rows.forEach(r => {
+    if (!groups.has(r.merchant)) groups.set(r.merchant, []);
+    groups.get(r.merchant).push(r);
+  });
+  return [...groups.entries()]
+    .map(([merchant, rs]) => {
+      const dates = rs.map(r => r.txn_date).sort();
+      return { merchant, count: rs.length, total: rs.reduce((s, r) => s + r.amount, 0), first: dates[0], last: dates[dates.length - 1] };
+    })
+    .sort((a, b) => b.count - a.count || b.total - a.total);
+}
+
 function ImportResults({ pending, choices, setChoices }) {
-  const { results, unmatched, duplicateCount, balanceUpdates, flowBucketUpgrades } = pending;
+  const { results, unmatched, duplicateCount, repeatCount, balanceUpdates, flowBucketUpgrades } = pending;
   const total = results.reduce((s, r) => s + r.amount, 0);
   const hasPendingSideEffects = !!(balanceUpdates && Object.keys(balanceUpdates).length) || (flowBucketUpgrades && flowBucketUpgrades.length > 0);
   const canSave = results.length > 0 || hasPendingSideEffects;
   const leaves = leafCategories();
+  const merchantGroups = groupByMerchant(unmatched);
 
   return (
     <>
@@ -27,30 +43,43 @@ function ImportResults({ pending, choices, setChoices }) {
         <div class="stat"><div class="label">Needs review</div><div class="value">{unmatched.length}</div></div>
         <div class="stat"><div class="label">Duplicates skipped</div><div class="value">{duplicateCount || 0}</div></div>
       </div>
-      {unmatched.length > 0 && (
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th>Date</th><th>Merchant</th><th>Amount</th><th>Category</th></tr></thead>
-            <tbody>
-              {unmatched.map((r, idx) => (
-                <tr key={idx}>
-                  <td>{r.txn_date}</td>
-                  <td>{r.merchant}</td>
-                  <td>{r.amount.toFixed(2)}</td>
-                  <td>
-                    <select
-                      class="cat-select"
-                      value={choices[idx] || 'Other > Uncategorized'}
-                      onChange={(e) => setChoices({ ...choices, [idx]: e.currentTarget.value })}
-                    >
-                      {leaves.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {repeatCount > 0 && (
+        <p class="panel-hint" style={{ marginTop: '10px' }}>
+          Includes {repeatCount} repeat purchase{repeatCount === 1 ? '' : 's'} (same date, merchant, amount and card as
+          another one) — kept as separate transactions.
+        </p>
+      )}
+      {merchantGroups.length > 0 && (
+        <>
+          <p class="panel-hint" style={{ marginTop: '10px' }}>
+            Pick a category per merchant — it applies to all of that merchant's transactions here and to future imports.
+          </p>
+          <div class="table-scroll">
+            <table>
+              <thead><tr><th>Merchant</th><th style={{ textAlign: 'right' }}>Txns</th><th>Dates</th><th style={{ textAlign: 'right' }}>Total</th><th>Category</th></tr></thead>
+              <tbody>
+                {merchantGroups.map(g => (
+                  <tr key={g.merchant}>
+                    <td>{g.merchant}</td>
+                    <td style={{ textAlign: 'right' }}>{g.count}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{g.first === g.last ? g.first : `${g.first} – ${g.last}`}</td>
+                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{Math.round(g.total).toLocaleString()} kr</td>
+                    <td>
+                      <select
+                        class="cat-select"
+                        aria-label={`Category for ${g.merchant}`}
+                        value={choices[g.merchant] || 'Other > Uncategorized'}
+                        onChange={(e) => setChoices({ ...choices, [g.merchant]: e.currentTarget.value })}
+                      >
+                        {leaves.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
       {canSave ? (
         <>
