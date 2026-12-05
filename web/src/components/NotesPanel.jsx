@@ -1,7 +1,9 @@
-import { notes } from '../state.js';
+import { notes, unsavedChanges } from '../state.js';
+import { SaveChangesButton } from './SaveChangesButton.jsx';
 import { markUnsaved } from '../persistence.js';
 
-// Side-panel content (see app.jsx). Notes sync to Drive with the rest of the settings.
+// Side-panel content (see app.jsx). Notes sync to Drive with the rest of the settings; the Save
+// button here saves every pending change, not just the notes.
 export function NotesPanel() {
   return (
     <>
@@ -18,6 +20,11 @@ export function NotesPanel() {
           markUnsaved();
         }}
       />
+      <div class="notes-save">
+        {unsavedChanges.value
+          ? <><span>Unsaved changes</span><SaveChangesButton /></>
+          : <span class="panel-hint">All changes saved to Drive.</span>}
+      </div>
     </>
   );
 }

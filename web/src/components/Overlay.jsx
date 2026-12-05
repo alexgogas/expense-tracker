@@ -27,12 +27,12 @@ function Header({ title, onClose, locked }) {
   );
 }
 
-// Centered dialog over a dimmed backdrop; clicking the backdrop closes it.
-export function Modal({ title, onClose, locked, children }) {
+// Centered dialog over a dimmed backdrop; clicking the backdrop closes it. size="small" for forms.
+export function Modal({ title, onClose, locked, size, children }) {
   const ref = useDismiss(onClose, locked);
   return (
     <div class="modal-backdrop" onClick={(e) => { if (e.target === e.currentTarget && !locked) onClose(); }}>
-      <div class="modal" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
+      <div class={'modal' + (size === 'small' ? ' modal-sm' : '')} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <Header title={title} onClose={onClose} locked={locked} />
         {children}
       </div>
