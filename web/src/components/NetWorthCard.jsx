@@ -106,9 +106,11 @@ export function buildNetWorthChartData() {
     yAxisID: 'y'
   });
 
-  const mortgageData = months.map(m =>
-    dataset.value.filter(i => i.month === m && i.category === categoryRoles.value.mortgageCost).reduce((s, i) => s + i.amount, 0)
-  );
+  // A month with no transactions at all (only carried-forward balances) has no mortgage figure.
+  const monthsWithTransactions = new Set(dataset.value.map(t => t.month));
+  const mortgageData = months.map(m => (monthsWithTransactions.has(m)
+    ? dataset.value.filter(i => i.month === m && i.category === categoryRoles.value.mortgageCost).reduce((s, i) => s + i.amount, 0)
+    : null));
   datasets.push({
     label: 'Mortgage cost',
     data: mortgageData,

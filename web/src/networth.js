@@ -14,11 +14,20 @@ export function netOfIncomeTax(gross) {
   return gross - municipalTax - stateTax;
 }
 
-// Union of months with transactions and months with an imported Sparkonto balance — a month can
-// have balance data with no transactions in it at all, so this can't just reuse sortedMonthList().
+// Every month from the first with transactions or a balance (Sparkonto import or entered pot
+// balance) through the last, gaps included — a month with neither still shows, with every balance
+// carried forward from the month before. Can't just reuse sortedMonthList(): a month can have
+// balance data with no transactions in it at all.
 export function netWorthMonths() {
-  const months = new Set([...sortedMonthList(), ...Object.keys(accountBalances.value)]);
-  return [...months].sort((a, b) => monthSortKey(a) - monthSortKey(b));
+  const known = [...new Set([...sortedMonthList(), ...Object.keys(accountBalances.value)])]
+    .sort((a, b) => monthSortKey(a) - monthSortKey(b));
+  if (!known.length) return [];
+  const last = known[known.length - 1];
+  const months = [];
+  for (let cursor = known[0]; monthSortKey(cursor) <= monthSortKey(last); cursor = addMonthsToLabel(cursor, 1)) {
+    months.push(cursor);
+  }
+  return months;
 }
 
 // Every month selectable in the Net Worth chart's From/To pickers: real history (which can start
